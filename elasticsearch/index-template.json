@@ -1,0 +1,28 @@
+{
+  "index_patterns": ["logs-ecommerce-*"],
+  "priority": 200,
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0
+    },
+    "mappings": {
+      "properties": {
+        "@timestamp":       { "type": "date" },
+        "level":            { "type": "keyword" },
+        "service":          { "type": "keyword" },
+        "message":          { "type": "text" },
+        "status_code":      { "type": "integer" },
+        "response_time_ms": { "type": "integer" },
+        "city":             { "type": "keyword" },
+        "payment_method":   { "type": "keyword" },
+        "user_id":          { "type": "keyword" },
+        "order_id":         { "type": "keyword" },
+        "amount_tnd":       { "type": "float" },
+        "ip":               { "type": "ip" },
+        "upload_id":        { "type": "keyword" },
+        "source_format":    { "type": "keyword" }
+      }
+    }
+  }
+}
