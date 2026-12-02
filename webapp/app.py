@@ -1,19 +1,50 @@
-import os
+import logging
 from datetime import datetime, timezone
 
 from flask import Flask, jsonify
 
+import services
+from config import Config
 
-def create_app():
+
+def create_app(checks=None, startup_check=None):
+    """Crée l'application.
+
+    `checks` permet d'injecter de faux contrôles (tests).
+    `startup_check` force ou désactive le test de connectivité au démarrage
+    (par défaut : valeur de la variable STARTUP_CHECK).
+    """
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    )
+    # Le client Elasticsearch loggue chaque requête en INFO : trop bruyant avec le healthcheck Docker.
+    logging.getLogger("elastic_transport").setLevel(logging.WARNING)
+
     app = Flask(__name__)
-    app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "dev")
+    app.config.from_object(Config)
+
+    if checks is None:
+        clients = services.create_clients(app.config)
+        app.extensions["clients"] = clients
+        checks = services.build_checks(clients)
+    app.extensions["health_checks"] = checks
+    check_timeout = app.config["SERVICE_TIMEOUT_S"] + 0.5
+
+    if startup_check is None:
+        startup_check = app.config["STARTUP_CHECK"]
+    if startup_check:
+        services.log_startup_check(checks, check_timeout)
 
     @app.get("/health")
     def health():
+        dependencies = services.check_all(app.extensions["health_checks"], check_timeout)
+        all_up = all(dep["status"] == "up" for dep in dependencies.values())
         return jsonify(
-            status="ok",
+            status="ok" if all_up else "degraded",
             service="tunisiashop-logops",
             time=datetime.now(timezone.utc).isoformat(),
+            dependencies=dependencies,
         )
 
     @app.get("/")

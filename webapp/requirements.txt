@@ -1,3 +1,6 @@
 flask==3.0.3
 gunicorn==23.0.0
 pytest==8.3.3
+pymongo==4.8.0
+redis==5.0.8
+elasticsearch==8.15.1

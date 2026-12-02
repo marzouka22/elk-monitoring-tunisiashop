@@ -43,3 +43,24 @@ Dans Kibana (http://localhost:5601) : Stack Management > Data Views > `logs-*` (
 - `scripts/` : initialisation, générateur de logs, smoke test
 - `webapp/` : application Flask
 - `docs/` : livrables de conception (PDF)
+
+## Route /health
+
+`GET /health` renvoie l'état de l'application et de chaque dépendance (MongoDB, Redis, Elasticsearch).
+
+```json
+{
+  "status": "ok",
+  "service": "tunisiashop-logops",
+  "time": "2026-12-02T12:00:00+00:00",
+  "dependencies": {
+    "mongodb": {"status": "up", "latency_ms": 2},
+    "redis": {"status": "up", "latency_ms": 1},
+    "elasticsearch": {"status": "up", "latency_ms": 2}
+  }
+}
+```
+
+- `status` vaut `ok` si tout est joignable, `degraded` sinon. Le code HTTP reste 200 pour ne pas rendre le conteneur « unhealthy » pendant le démarrage des services.
+- Un service injoignable apparaît avec `"status": "down"` et le nom de l'erreur (jamais d'URL ni d'identifiants).
+- L'application démarre même si une dépendance est absente : le test de connectivité du démarrage est écrit dans les logs.
