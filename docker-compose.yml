@@ -26,6 +26,7 @@ services:
       - "9600:9600"
     volumes:
       - ./logstash/pipeline:/usr/share/logstash/pipeline:ro
+      - ./logstash/pipelines.yml:/usr/share/logstash/config/pipelines.yml:ro
       - incoming:/data/incoming
     healthcheck:
       test: ["CMD-SHELL", "curl -s http://localhost:9600 | grep -q version"]
