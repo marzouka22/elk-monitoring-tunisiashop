@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from flask import Flask, jsonify
 
 import services
+import uploads_store
 from config import Config
 
 
@@ -27,6 +28,7 @@ def create_app(checks=None, startup_check=None):
     if checks is None:
         clients = services.create_clients(app.config)
         app.extensions["clients"] = clients
+        app.extensions["db"] = clients["mongodb"].get_default_database()
         checks = services.build_checks(clients)
     app.extensions["health_checks"] = checks
     check_timeout = app.config["SERVICE_TIMEOUT_S"] + 0.5
@@ -35,6 +37,8 @@ def create_app(checks=None, startup_check=None):
         startup_check = app.config["STARTUP_CHECK"]
     if startup_check:
         services.log_startup_check(checks, check_timeout)
+        if app.extensions.get("db") is not None:
+            uploads_store.ensure_indexes_safely(app.extensions["db"])
 
     @app.get("/health")
     def health():

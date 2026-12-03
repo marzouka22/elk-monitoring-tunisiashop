@@ -64,3 +64,25 @@ Dans Kibana (http://localhost:5601) : Stack Management > Data Views > `logs-*` (
 - `status` vaut `ok` si tout est joignable, `degraded` sinon. Le code HTTP reste 200 pour ne pas rendre le conteneur « unhealthy » pendant le démarrage des services.
 - Un service injoignable apparaît avec `"status": "down"` et le nom de l'erreur (jamais d'URL ni d'identifiants).
 - L'application démarre même si une dépendance est absente : le test de connectivité du démarrage est écrit dans les logs.
+
+## Collection MongoDB `uploads`
+
+Une fiche par import **confirmé** (un fichier annulé après prévisualisation n'a pas de fiche).
+
+| Champ | Contenu |
+|---|---|
+| `upload_id` | Identifiant unique, ex. `UP-20261204-101530-a1b2` |
+| `filename` | Nom du fichier envoyé |
+| `file_type` | `csv`, `json` ou `txt` |
+| `size_bytes` | Taille en octets |
+| `uploaded_at` | Date d'envoi (UTC) |
+| `status` | `PENDING`, `PROCESSING`, `INDEXED` ou `ERROR` |
+| `lines_total` | Lignes de données trouvées à la validation |
+| `log_count` | Lignes indexées dans Elasticsearch |
+| `rejected_count` | Lignes rejetées par Logstash |
+| `errors` | 20 premières erreurs au maximum (`rejected_count` garde le total) |
+| `completed_at` | Date de fin (vide tant que l'import n'est pas terminé) |
+
+Statuts : `PENDING` (en attente de traitement par Logstash), `PROCESSING` (en cours), `INDEXED` (au moins une ligne indexée, les lignes rejetées sont comptées), `ERROR` (aucune ligne indexée).
+
+Index : `upload_id` (unique), `uploaded_at` (décroissant, pour l'historique) et `status` (filtres).
