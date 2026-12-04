@@ -86,3 +86,19 @@ Une fiche par import **confirmé** (un fichier annulé après prévisualisation 
 Statuts : `PENDING` (en attente de traitement par Logstash), `PROCESSING` (en cours), `INDEXED` (au moins une ligne indexée, les lignes rejetées sont comptées), `ERROR` (aucune ligne indexée).
 
 Index : `upload_id` (unique), `uploaded_at` (décroissant, pour l'historique) et `status` (filtres).
+
+## Formats de fichiers acceptés
+
+Extensions `.csv`, `.json` et `.txt`, taille maximale 100 Mo (variable d'environnement `MAX_UPLOAD_MB`), encodage UTF-8.
+
+| Format | Règle |
+|---|---|
+| CSV | En-tête obligatoire : `timestamp,level,service,status_code,response_time_ms,city,payment_method,user_id,order_id,amount_tnd,ip,upload_id,message`. Chaque ligne doit avoir 13 colonnes. |
+| JSON | Un objet JSON par ligne (format JSON Lines). Un tableau `[...]` est refusé. |
+| TXT | Une entrée de log par ligne. Les lignes qui ne respectent pas le format sont rejetées par Logstash et comptées. |
+
+Un fichier CSV ou JSON avec au moins une ligne invalide est refusé en entier, avec le numéro de ligne (20 erreurs détaillées au maximum). Vérification en ligne de commande :
+
+```bash
+docker compose run --rm --no-deps -v "$PWD/samples:/data/samples:ro" webapp python -m validation /data/samples/fichier.csv
+```

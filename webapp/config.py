@@ -11,3 +11,4 @@ class Config:
     ELASTICSEARCH_URL = os.getenv("ELASTICSEARCH_URL", "http://elasticsearch:9200")
     SERVICE_TIMEOUT_S = float(os.getenv("SERVICE_TIMEOUT_S", "2"))
     STARTUP_CHECK = os.getenv("STARTUP_CHECK", "1") != "0"
+    MAX_UPLOAD_MB = float(os.getenv("MAX_UPLOAD_MB", "100"))
