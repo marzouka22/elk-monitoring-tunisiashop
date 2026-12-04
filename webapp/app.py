@@ -4,16 +4,18 @@ from datetime import datetime, timezone
 from flask import Flask, jsonify
 
 import services
+import upload_routes
 import uploads_store
 from config import Config
 
 
-def create_app(checks=None, startup_check=None):
+def create_app(checks=None, startup_check=None, config=None):
     """Crée l'application.
 
     `checks` permet d'injecter de faux contrôles (tests).
     `startup_check` force ou désactive le test de connectivité au démarrage
     (par défaut : valeur de la variable STARTUP_CHECK).
+    `config` permet de surcharger la configuration (tests).
     """
     logging.basicConfig(
         level=logging.INFO,
@@ -24,6 +26,8 @@ def create_app(checks=None, startup_check=None):
 
     app = Flask(__name__)
     app.config.from_object(Config)
+    if config:
+        app.config.update(config)
 
     if checks is None:
         clients = services.create_clients(app.config)
@@ -39,6 +43,8 @@ def create_app(checks=None, startup_check=None):
         services.log_startup_check(checks, check_timeout)
         if app.extensions.get("db") is not None:
             uploads_store.ensure_indexes_safely(app.extensions["db"])
+
+    app.register_blueprint(upload_routes.bp)
 
     @app.get("/health")
     def health():

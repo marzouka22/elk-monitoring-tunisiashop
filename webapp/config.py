@@ -12,3 +12,4 @@ class Config:
     SERVICE_TIMEOUT_S = float(os.getenv("SERVICE_TIMEOUT_S", "2"))
     STARTUP_CHECK = os.getenv("STARTUP_CHECK", "1") != "0"
     MAX_UPLOAD_MB = float(os.getenv("MAX_UPLOAD_MB", "100"))
+    STAGING_DIR = os.getenv("STAGING_DIR", "/data/incoming/staging")

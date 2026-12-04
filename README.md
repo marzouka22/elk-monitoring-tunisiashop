@@ -102,3 +102,26 @@ Un fichier CSV ou JSON avec au moins une ligne invalide est refusé en entier, a
 ```bash
 docker compose run --rm --no-deps -v "$PWD/samples:/data/samples:ro" webapp python -m validation /data/samples/fichier.csv
 ```
+
+## Prévisualisation avant l'import
+
+Un fichier validé attend la confirmation de l'utilisateur dans le dossier de transit `/data/incoming/staging/<upload_id>/`. Logstash ne lit que `/data/incoming/uploads/` : tant que le fichier est en transit, rien n'est indexé.
+
+`GET /upload/<upload_id>/preview` renvoie les 10 premières lignes de données, avec leur numéro de ligne dans le fichier :
+
+```json
+{
+  "upload_id": "UP-20261204-120000-abcd",
+  "filename": "logs.csv",
+  "file_type": "csv",
+  "columns": ["timestamp", "level", "service", "..."],
+  "rows": [{"line": 2, "values": {"timestamp": "2026-12-04T10:00:00Z", "level": "INFO", "...": "..."}}],
+  "rows_shown": 10,
+  "limit": 10,
+  "has_more": true
+}
+```
+
+- CSV : une ligne par enregistrement, champ par champ. JSON : les objets, avec l'union des clés comme colonnes.
+- TXT : chaque ligne est découpée comme le fait Logstash. Une ligne que Logstash rejetterait a `"values": null` et son texte dans `"raw"`.
+- Import inconnu ou expiré : réponse 404.

@@ -41,9 +41,10 @@ def make_upload(db, upload_id="UP-TEST-0001", **kwargs):
 
 # --- Tests qui ne nécessitent pas MongoDB ---------------------------------
 
-def test_new_upload_id_format_and_uniqueness():
-    ids = {store.new_upload_id() for _ in range(50)}
-    assert len(ids) == 50
+def test_new_upload_id_format():
+    # L'unicité est garantie par l'index unique de MongoDB, pas par le hasard : on ne la teste pas ici
+    # (50 identifiants générés dans la même seconde peuvent, rarement, se répéter).
+    ids = [store.new_upload_id() for _ in range(50)]
     assert all(re.fullmatch(r"UP-\d{8}-\d{6}-[0-9a-f]{4}", i) for i in ids)
 
 
