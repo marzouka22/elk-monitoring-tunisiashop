@@ -13,3 +13,5 @@ class Config:
     STARTUP_CHECK = os.getenv("STARTUP_CHECK", "1") != "0"
     MAX_UPLOAD_MB = float(os.getenv("MAX_UPLOAD_MB", "100"))
     STAGING_DIR = os.getenv("STAGING_DIR", "/data/incoming/staging")
+    UPLOADS_DIR = os.getenv("UPLOADS_DIR", "/data/incoming/uploads")
+    STAGING_TTL_HOURS = float(os.getenv("STAGING_TTL_HOURS", "24"))

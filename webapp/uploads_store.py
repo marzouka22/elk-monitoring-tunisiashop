@@ -82,6 +82,11 @@ def get_upload(db, upload_id):
     return db[COLLECTION].find_one({"upload_id": upload_id}, {"_id": 0})
 
 
+def delete_upload(db, upload_id):
+    """Supprime la fiche d'un import (annulation d'une confirmation qui a échoué). Renvoie True si elle existait."""
+    return db[COLLECTION].delete_one({"upload_id": upload_id}).deleted_count == 1
+
+
 def update_status(db, upload_id, status, *, log_count=None, rejected_count=None, errors=None):
     """Met à jour le statut (et, si fournis, les compteurs et les erreurs). Renvoie la fiche, ou None si inconnue."""
     if status not in STATUSES:

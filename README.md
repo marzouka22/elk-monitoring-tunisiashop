@@ -125,3 +125,17 @@ Un fichier validé attend la confirmation de l'utilisateur dans le dossier de tr
 - CSV : une ligne par enregistrement, champ par champ. JSON : les objets, avec l'union des clés comme colonnes.
 - TXT : chaque ligne est découpée comme le fait Logstash. Une ligne que Logstash rejetterait a `"values": null` et son texte dans `"raw"`.
 - Import inconnu ou expiré : réponse 404.
+
+## Envoi, confirmation et annulation d'un import
+
+| Route | Rôle |
+|---|---|
+| `POST /upload` (champ `file`) | Valide le fichier, le nettoie (BOM, fins de ligne Windows, lignes vides) et le range dans le dossier de transit. Réponse 201 : `upload_id`, `filename`, `file_type`, `size_bytes`, `lines_total` et l'aperçu des 10 premières lignes. Fichier invalide : 422 avec les erreurs et leurs numéros de ligne. Trop gros : 413. |
+| `GET /upload/<id>/preview` | Réaffiche l'aperçu d'un import en attente. |
+| `POST /upload/<id>/confirm` | Crée la fiche MongoDB (`PENDING`) puis déplace le fichier vers `/data/incoming/uploads/<id>.<ext>` : Logstash l'indexe automatiquement. Réponse 202. |
+| `DELETE /upload/<id>` | Annule : le fichier en transit est supprimé, rien n'est enregistré ni indexé. |
+
+- Un import jamais confirmé est supprimé au bout de 24 heures (`STAGING_TTL_HOURS`).
+- Le nom du fichier est nettoyé : `rapport ventes (1).csv` devient `rapport_ventes_1.csv`.
+- Les pipelines Logstash lisent l'`upload_id` dans le nom du fichier (`UP-AAAAMMJJ-HHMMSS-xxxx.csv`) : tous les logs d'un import sont retrouvables avec ce champ.
+- Gunicorn attend jusqu'à 120 secondes (gros fichiers).

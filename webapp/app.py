@@ -28,6 +28,8 @@ def create_app(checks=None, startup_check=None, config=None):
     app.config.from_object(Config)
     if config:
         app.config.update(config)
+    # Limite de la requête : taille maximale du fichier + 1 Mo pour l'enveloppe multipart.
+    app.config["MAX_CONTENT_LENGTH"] = int(app.config["MAX_UPLOAD_MB"] * 1024 * 1024) + 1024 * 1024
 
     if checks is None:
         clients = services.create_clients(app.config)
