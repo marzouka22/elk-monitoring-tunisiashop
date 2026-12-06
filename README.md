@@ -139,3 +139,39 @@ Un fichier validé attend la confirmation de l'utilisateur dans le dossier de tr
 - Le nom du fichier est nettoyé : `rapport ventes (1).csv` devient `rapport_ventes_1.csv`.
 - Les pipelines Logstash lisent l'`upload_id` dans le nom du fichier (`UP-AAAAMMJJ-HHMMSS-xxxx.csv`) : tous les logs d'un import sont retrouvables avec ce champ.
 - Gunicorn attend jusqu'à 120 secondes (gros fichiers).
+
+## Suivi du statut d'un import
+
+`GET /upload/<id>/status` renvoie l'état d'un import confirmé, recalculé à chaque lecture (l'interface l'interrogera toutes les 2 secondes) :
+
+```json
+{
+  "upload_id": "UP-20261205-094308-5bf3",
+  "status": "INDEXED",
+  "filename": "rapport_ventes.csv",
+  "file_type": "csv",
+  "size_bytes": 25479,
+  "lines_total": 200,
+  "log_count": 200,
+  "rejected_count": 0,
+  "progress_percent": 100,
+  "errors": [],
+  "uploaded_at": "2026-12-05T09:43:08.498Z",
+  "completed_at": "2026-12-05T09:43:13.101Z"
+}
+```
+
+Le statut compare les compteurs Elasticsearch de l'import (index `logs-ecommerce-2*` pour les logs indexés, `logs-ecommerce-errors-*` pour les lignes rejetées) au nombre de lignes du fichier :
+
+| Situation | Statut |
+|---|---|
+| Aucun log reçu | `PENDING` (Logstash n'a pas encore traité le fichier, ou est arrêté) |
+| Une partie des lignes est arrivée | `PROCESSING` (`progress_percent` indique l'avancement) |
+| Toutes les lignes sont arrivées, au moins une est indexée | `INDEXED` (les lignes rejetées sont comptées dans `rejected_count`) |
+| Toutes les lignes sont arrivées, aucune n'est indexée | `ERROR` |
+| Les compteurs ne bougent plus depuis 30 s (`STALL_SECONDS`) | L'import est terminé ; les lignes manquantes comptent comme rejetées, avec une explication dans `errors` |
+
+- Un import terminé (`INDEXED` ou `ERROR`) n'est plus jamais modifié, et il est servi sans interroger Elasticsearch.
+- Si Elasticsearch est injoignable, la route renvoie le statut enregistré avec `"counts_stale": true`.
+- Champs internes de la fiche MongoDB (non renvoyés par l'API) : `progress_count` (dernier total vu) et `progress_at` (moment du dernier changement).
+- Import inconnu ou non confirmé : réponse 404.

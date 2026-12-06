@@ -12,6 +12,7 @@ from flask import Blueprint, current_app, jsonify, request
 from pymongo.errors import PyMongoError
 from werkzeug.utils import secure_filename
 
+import ingestion_status
 import normalize
 import preview
 import staging
@@ -23,6 +24,7 @@ logger = logging.getLogger("logops.uploads")
 bp = Blueprint("uploads", __name__)
 
 NOT_FOUND = "Import introuvable, annulé ou déjà confirmé"
+STATUS_NOT_FOUND = "Import introuvable ou non confirmé"
 MAX_ID_ATTEMPTS = 5
 
 
@@ -192,3 +194,31 @@ def cancel_upload(upload_id):
     if not staging.remove_staged(current_app.config["STAGING_DIR"], upload_id):
         return jsonify(error=NOT_FOUND), 404
     return jsonify(upload_id=upload_id, cancelled=True)
+
+
+@bp.get("/upload/<upload_id>/status")
+def upload_status(upload_id):
+    """Statut d'un import confirmé (PENDING, PROCESSING, INDEXED ou ERROR), recalculé à la lecture."""
+    if not staging.is_valid_upload_id(upload_id):
+        return jsonify(error=STATUS_NOT_FOUND), 404
+    db = current_app.extensions.get("db")
+    if db is None:
+        return jsonify(error="Base de données indisponible, réessayez dans un instant"), 503
+    config = current_app.config
+    es = current_app.extensions.get("clients", {}).get("elasticsearch")
+    try:
+        record, stale = ingestion_status.refresh_upload(
+            db, es, upload_id,
+            logs_index=config["ES_LOGS_INDEX"],
+            errors_index=config["ES_ERRORS_INDEX"],
+            stall_seconds=config["STALL_SECONDS"],
+        )
+    except PyMongoError as exc:
+        logger.error("Lecture de la fiche impossible (%s)", type(exc).__name__)
+        return jsonify(error="Base de données indisponible, réessayez dans un instant"), 503
+    if record is None:
+        return jsonify(error=STATUS_NOT_FOUND), 404
+    body = ingestion_status.public_view(record)
+    if stale:
+        body["counts_stale"] = True  # Elasticsearch injoignable : statut et compteurs enregistrés, peut-être en retard
+    return jsonify(body)

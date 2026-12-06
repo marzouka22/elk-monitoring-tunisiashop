@@ -71,7 +71,11 @@ def create_upload(db, *, upload_id, filename, file_type, size_bytes, lines_total
         "rejected_count": 0,
         "errors": [],
         "completed_at": None,
+        # Suivi de l'ingestion (internes) : dernier total vu dans Elasticsearch et moment du dernier changement.
+        "progress_count": 0,
+        "progress_at": None,
     }
+    document["progress_at"] = document["uploaded_at"]
     db[COLLECTION].insert_one(document)
     document.pop("_id", None)
     return document
@@ -85,6 +89,25 @@ def get_upload(db, upload_id):
 def delete_upload(db, upload_id):
     """Supprime la fiche d'un import (annulation d'une confirmation qui a échoué). Renvoie True si elle existait."""
     return db[COLLECTION].delete_one({"upload_id": upload_id}).deleted_count == 1
+
+
+ACTIVE_STATUSES = (PENDING, PROCESSING)
+
+
+def update_if_active(db, upload_id, changes):
+    """Applique `changes` seulement si l'import n'est pas terminé (jamais d'écrasement d'un INDEXED ou d'un ERROR).
+
+    Renvoie la fiche mise à jour, ou None si elle est inconnue ou déjà terminée.
+    """
+    changes = dict(changes)
+    if "errors" in changes:
+        changes["errors"] = list(changes["errors"])[:MAX_STORED_ERRORS]
+    return db[COLLECTION].find_one_and_update(
+        {"upload_id": upload_id, "status": {"$in": list(ACTIVE_STATUSES)}},
+        {"$set": changes},
+        projection={"_id": 0},
+        return_document=ReturnDocument.AFTER,
+    )
 
 
 def update_status(db, upload_id, status, *, log_count=None, rejected_count=None, errors=None):

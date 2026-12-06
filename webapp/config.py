@@ -15,3 +15,6 @@ class Config:
     STAGING_DIR = os.getenv("STAGING_DIR", "/data/incoming/staging")
     UPLOADS_DIR = os.getenv("UPLOADS_DIR", "/data/incoming/uploads")
     STAGING_TTL_HOURS = float(os.getenv("STAGING_TTL_HOURS", "24"))
+    ES_LOGS_INDEX = os.getenv("ES_LOGS_INDEX", "logs-ecommerce-2*")
+    ES_ERRORS_INDEX = os.getenv("ES_ERRORS_INDEX", "logs-ecommerce-errors-*")
+    STALL_SECONDS = float(os.getenv("STALL_SECONDS", "30"))
