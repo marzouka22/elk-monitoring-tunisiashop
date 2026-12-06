@@ -110,6 +110,52 @@ def update_if_active(db, upload_id, changes):
     )
 
 
+SORTABLE = ("uploaded_at", "filename", "size_bytes", "status", "log_count")
+
+
+def list_uploads(db, *, statuses=None, date_from=None, date_to=None, sort="uploaded_at", order="desc", page=1, per_page=20):
+    """Liste paginée des imports. Renvoie (fiches de la page, total correspondant aux filtres).
+
+    `date_from` est inclusive et `date_to` exclusive (sur la date d'envoi). Le tri est stable : à valeur égale,
+    les imports sont départagés par `upload_id`, pour qu'une page ne répète jamais un import d'une autre page.
+    """
+    if sort not in SORTABLE:
+        raise ValueError(f"Tri impossible sur {sort!r}")
+    if order not in ("asc", "desc"):
+        raise ValueError(f"Ordre inconnu : {order!r}")
+    query = {}
+    if statuses:
+        unknown = [s for s in statuses if s not in STATUSES]
+        if unknown:
+            raise ValueError(f"Statut inconnu : {unknown[0]!r}")
+        query["status"] = {"$in": list(statuses)}
+    if date_from is not None or date_to is not None:
+        window = {}
+        if date_from is not None:
+            window["$gte"] = date_from
+        if date_to is not None:
+            window["$lt"] = date_to
+        query["uploaded_at"] = window
+    direction = ASCENDING if order == "asc" else DESCENDING
+    collection = db[COLLECTION]
+    total = collection.count_documents(query)
+    cursor = (
+        collection.find(query, {"_id": 0})
+        .sort([(sort, direction), ("upload_id", ASCENDING)])
+        .skip((page - 1) * per_page)
+        .limit(per_page)
+    )
+    return list(cursor), total
+
+
+def list_active_ids(db, limit):
+    """Identifiants des imports non terminés (PENDING ou PROCESSING), les plus récents d'abord."""
+    cursor = db[COLLECTION].find(
+        {"status": {"$in": list(ACTIVE_STATUSES)}}, {"_id": 0, "upload_id": 1}
+    ).sort("uploaded_at", DESCENDING).limit(limit)
+    return [doc["upload_id"] for doc in cursor]
+
+
 def update_status(db, upload_id, status, *, log_count=None, rejected_count=None, errors=None):
     """Met à jour le statut (et, si fournis, les compteurs et les erreurs). Renvoie la fiche, ou None si inconnue."""
     if status not in STATUSES:

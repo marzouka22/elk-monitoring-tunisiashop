@@ -198,3 +198,27 @@ python3 scripts/make_invalid_logs.py /tmp/ok/FICHIER.csv --bad-dates 5 --out /tm
 python3 scripts/make_invalid_logs.py /tmp/ok/FICHIER.csv --bad-values 3 --out /tmp/invalides        # 3 status_code non numériques
 python3 scripts/make_invalid_logs.py /tmp/ok/FICHIER.csv --keep 10 --bad-dates 10 --out /tmp/invalides  # fichier entièrement invalide
 ```
+
+## Historique des imports : GET /api/v1/files
+
+Liste paginée des imports confirmés, la plus récente d'abord.
+
+| Paramètre | Valeurs | Défaut |
+|---|---|---|
+| `page` | entier ≥ 1 | 1 |
+| `per_page` | 1 à 100 | 20 |
+| `sort` | `uploaded_at`, `filename`, `size_bytes`, `status`, `log_count` | `uploaded_at` |
+| `order` | `asc`, `desc` | `desc` |
+| `status` | un ou plusieurs de `PENDING`, `PROCESSING`, `INDEXED`, `ERROR`, séparés par des virgules | tous |
+| `from`, `to` | date `AAAA-MM-JJ` ou date et heure ISO 8601, en UTC. `to=2026-12-05` inclut toute la journée du 5 | aucune |
+
+```bash
+curl 'localhost:8000/api/v1/files?status=INDEXED,ERROR&sort=size_bytes&order=desc&per_page=10&from=2026-12-01&to=2026-12-31'
+```
+
+La réponse contient `items` (nom, date d'envoi, taille, statut, nombre de logs, lignes rejetées, avancement, erreurs), `page`, `per_page`, `total`, `pages`, `sort` et `order`.
+
+- Un paramètre invalide donne une erreur 400 qui liste tous les paramètres fautifs. Dans l'URL, utilisez `Z` pour l'heure UTC (ou encodez le `+` en `%2B`).
+- Avant chaque liste, les imports non terminés (50 au maximum) sont recalculés : le filtre par statut est exact. Si Elasticsearch est injoignable, la réponse contient `"counts_stale": true`.
+- Le tri est stable (à valeur égale, par identifiant) et sensible à la casse pour les noms de fichier.
+- L'historique est dans MongoDB (volume `mongodata`) : il est conservé après un redémarrage des conteneurs.
