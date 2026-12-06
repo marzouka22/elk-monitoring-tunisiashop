@@ -1,13 +1,13 @@
 """API REST /api/v1. Pour l'instant : l'historique des imports (GET /api/v1/files, ELK-61)."""
 import logging
 import math
-from datetime import datetime, timedelta, timezone
 
 from flask import Blueprint, current_app, jsonify, request
 from pymongo.errors import PyMongoError
 
 import ingestion_status
 import uploads_store
+from query_params import date_arg, int_arg
 
 logger = logging.getLogger("logops.api")
 
@@ -17,47 +17,6 @@ DEFAULT_PER_PAGE = 20
 MAX_PER_PAGE = 100
 MAX_PAGE = 1_000_000
 REFRESH_LIMIT = 50  # imports non terminés recalculés avant chaque liste
-
-
-def _int_arg(args, name, default, minimum, maximum, errors):
-    raw = args.get(name)
-    if raw is None or raw == "":
-        return default
-    try:
-        value = int(raw)
-    except ValueError:
-        errors.append({"param": name, "message": f"{name} doit être un entier"})
-        return default
-    if not minimum <= value <= maximum:
-        errors.append({"param": name, "message": f"{name} doit être compris entre {minimum} et {maximum}"})
-        return default
-    return value
-
-
-def _parse_moment(raw, is_end):
-    """Date (AAAA-MM-JJ) ou date et heure ISO 8601 -> datetime UTC. Pour `to`, renvoie une borne exclusive."""
-    text = raw.strip()
-    if len(text) == 10:
-        day = datetime.strptime(text, "%Y-%m-%d").replace(tzinfo=timezone.utc)
-        return day + timedelta(days=1) if is_end else day
-    moment = datetime.fromisoformat(text)
-    moment = moment.replace(tzinfo=timezone.utc) if moment.tzinfo is None else moment.astimezone(timezone.utc)
-    return moment + timedelta(milliseconds=1) if is_end else moment
-
-
-def _date_arg(args, name, is_end, errors):
-    raw = args.get(name)
-    if raw is None or raw.strip() == "":
-        return None
-    try:
-        return _parse_moment(raw, is_end)
-    except ValueError:
-        errors.append({
-            "param": name,
-            "message": f"{name} doit être une date AAAA-MM-JJ ou une date et heure ISO 8601 "
-                       "(utilisez Z pour UTC, ou encodez le + en %2B)",
-        })
-        return None
 
 
 def _refresh_active(db, es):
@@ -80,8 +39,8 @@ def list_files():
     """Historique des imports : liste paginée, triable, filtrable par statut et par période."""
     args = request.args
     errors = []
-    page = _int_arg(args, "page", 1, 1, MAX_PAGE, errors)
-    per_page = _int_arg(args, "per_page", DEFAULT_PER_PAGE, 1, MAX_PER_PAGE, errors)
+    page = int_arg(args, "page", 1, 1, MAX_PAGE, errors)
+    per_page = int_arg(args, "per_page", DEFAULT_PER_PAGE, 1, MAX_PER_PAGE, errors)
 
     sort = args.get("sort", "uploaded_at")
     if sort not in uploads_store.SORTABLE:
@@ -101,8 +60,8 @@ def list_files():
             errors.append({"param": "status", "message": f"status doit être parmi : {', '.join(uploads_store.STATUSES)}"})
             statuses = None
 
-    date_from = _date_arg(args, "from", False, errors)
-    date_to = _date_arg(args, "to", True, errors)
+    date_from = date_arg(args, "from", False, errors)
+    date_to = date_arg(args, "to", True, errors)
     if date_from is not None and date_to is not None and date_from >= date_to:
         errors.append({"param": "from", "message": "from doit être antérieure à to"})
 

@@ -222,3 +222,27 @@ La réponse contient `items` (nom, date d'envoi, taille, statut, nombre de logs,
 - Avant chaque liste, les imports non terminés (50 au maximum) sont recalculés : le filtre par statut est exact. Si Elasticsearch est injoignable, la réponse contient `"counts_stale": true`.
 - Le tri est stable (à valeur égale, par identifiant) et sensible à la casse pour les noms de fichier.
 - L'historique est dans MongoDB (volume `mongodata`) : il est conservé après un redémarrage des conteneurs.
+
+## Recherche dans les logs : GET /search
+
+Recherche plein texte et filtres sur les logs indexés (index `logs-ecommerce-2*`, jamais l'index des erreurs).
+
+| Paramètre | Rôle | Défaut |
+|---|---|---|
+| `q` | Texte libre, 200 caractères au plus. Cherché dans le message (insensible à la casse) et dans `city`, `user_id`, `order_id`, `payment_method` (valeur exacte). Les mots sont combinés avec « et » ; `"phrase exacte"`, `-mot` et `mot*` sont acceptés | aucun |
+| `level`, `service` | Une ou plusieurs valeurs séparées par des virgules, sans tenir compte de la casse | tous |
+| `from`, `to` | Période sur la date de l'événement, en UTC (`AAAA-MM-JJ` ou date et heure ISO 8601 ; `to=2026-12-05` inclut toute la journée) | aucune |
+| `upload_id` | Logs d'un import précis | tous |
+| `sort` | `timestamp`, `level`, `service`, `status_code`, `response_time_ms`, `city`, `payment_method`, `user_id`, `order_id`, `amount_tnd`, `ip`, `upload_id` | `timestamp` |
+| `order` | `asc` ou `desc` | `desc` |
+| `page`, `per_page` | Pagination, 1 à 100 par page | 1 et 50 |
+
+```bash
+curl 'localhost:8000/search?q=passerelle&level=ERROR&service=payment&from=2026-12-05&sort=response_time_ms&order=desc'
+```
+
+La réponse contient `total`, `page`, `per_page`, `pages`, `sort`, `order`, `took_ms` (durée d'Elasticsearch), `duration_ms` (durée mesurée par l'application) et `items` (identifiant, date, niveau, service, code, temps de réponse, ville, moyen de paiement, utilisateur, commande, montant, IP, import, format, message).
+
+- Elasticsearch limite la pagination à 10 000 résultats : au-delà (page 201 avec 50 par page), la réponse est une erreur 400 qui demande d'affiner la recherche.
+- Un paramètre invalide donne une erreur 400 qui liste tous les paramètres fautifs ; si Elasticsearch ne répond pas, la réponse est un 503.
+- Le texte saisi n'est jamais interprété comme du code : une syntaxe de recherche incorrecte ne provoque pas d'erreur.

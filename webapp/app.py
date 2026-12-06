@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from flask import Flask, jsonify
 
 import api_routes
+import search_routes
 import services
 import upload_routes
 import uploads_store
@@ -49,6 +50,7 @@ def create_app(checks=None, startup_check=None, config=None):
 
     app.register_blueprint(upload_routes.bp)
     app.register_blueprint(api_routes.bp)
+    app.register_blueprint(search_routes.bp)
 
     @app.get("/health")
     def health():
