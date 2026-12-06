@@ -175,3 +175,26 @@ Le statut compare les compteurs Elasticsearch de l'import (index `logs-ecommerce
 - Si Elasticsearch est injoignable, la route renvoie le statut enregistré avec `"counts_stale": true`.
 - Champs internes de la fiche MongoDB (non renvoyés par l'API) : `progress_count` (dernier total vu) et `progress_at` (moment du dernier changement).
 - Import inconnu ou non confirmé : réponse 404.
+
+## Fichiers mal formés
+
+Selon l'endroit où le problème est détecté :
+
+| Problème | Détecté par | Résultat |
+|---|---|---|
+| Structure : colonnes CSV incohérentes, JSON invalide, extension, encodage, fichier trop gros | Validation (à l'envoi) | Fichier refusé en entier (422) avec les numéros de ligne ; rien n'est importé |
+| Valeur illisible : date illisible (CSV, JSON), ligne TXT hors format | Logstash (`date`, `grok`) | La ligne va dans `logs-ecommerce-errors-*` avec son tag (`_dateparsefailure`, `_grokparsefailure`) et l'`upload_id` de l'import ; le reste du fichier est indexé |
+| Valeur de mauvais type (`status_code` = `abc` en CSV ou JSON) | Elasticsearch (mapping) | La ligne est refusée par Elasticsearch ; elle est comptée comme rejetée par la détection de blocage du suivi de statut (30 s) |
+
+Statut final : `INDEXED` si au moins une ligne est indexée (les lignes rejetées sont comptées dans `rejected_count`), `ERROR` si aucune ne l'est.
+
+**Limite connue :** une ligne refusée par le mapping d'Elasticsearch est comptée mais son contenu n'est pas conservé dans l'index des erreurs (Logstash l'abandonne). Les lignes rejetées par Logstash lui-même (date, grok) sont conservées.
+
+Fabriquer des fichiers de test qui passent la validation mais sont partiellement rejetés :
+
+```bash
+python3 scripts/generate_logs.py --lines 200 --bad 0 --out /tmp/ok
+python3 scripts/make_invalid_logs.py /tmp/ok/FICHIER.csv --bad-dates 5 --out /tmp/invalides         # 5 dates illisibles
+python3 scripts/make_invalid_logs.py /tmp/ok/FICHIER.csv --bad-values 3 --out /tmp/invalides        # 3 status_code non numériques
+python3 scripts/make_invalid_logs.py /tmp/ok/FICHIER.csv --keep 10 --bad-dates 10 --out /tmp/invalides  # fichier entièrement invalide
+```
