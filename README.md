@@ -267,3 +267,29 @@ curl 'localhost:8000/api/v1/stats?from=2026-12-05&to=2026-12-06'
 Réponse : `logs` (`total`, `by_level`, `by_service` avec le temps de réponse moyen, `error_rate` entre 0 et 1, `rejected_lines` dans l'index des erreurs, `response_time_ms` avec `avg`, `min`, `max` et `p95`, et `over_time` : le nombre de logs par jour ou par heure), `imports` (`total`, `by_status`, `logs_indexed`, `lines_rejected`), `took_ms` et `duration_ms`. Si MongoDB est indisponible, `imports` vaut `null` et les statistiques des logs sont quand même servies. Les imports non terminés sont recalculés avant le résumé.
 
 Un test vérifie que chaque route de l'application est décrite dans la spécification, et réciproquement.
+
+## Historique des recherches : GET /api/v1/searches
+
+Chaque recherche réussie sur `/search` ou `/api/v1/logs` est enregistrée automatiquement dans la collection MongoDB `searches` :
+
+| Champ | Contenu |
+|---|---|
+| `searched_at` | Date de la recherche (UTC) |
+| `q` | Texte recherché (vide si la recherche n'utilise que des filtres) |
+| `filters` | Les filtres utilisés : `level`, `service`, `from`, `to`, `upload_id` |
+| `sort`, `order`, `per_page` | Tri et taille de page |
+| `results` | Nombre de résultats |
+| `took_ms`, `duration_ms` | Durée d'Elasticsearch et durée mesurée par l'application |
+| `source` | Route utilisée : `search` (`/search`) ou `api` (`/api/v1/logs`) |
+
+Règles :
+- Seules la **première page** et les recherches avec **au moins un critère** (texte, filtre ou période) sont enregistrées : afficher la page 2 ou charger la liste complète n'est pas une nouvelle recherche. Changer le tri en est une.
+- Les recherches en erreur (400, 503) ne sont pas enregistrées, et l'adresse IP n'est pas conservée.
+- Une panne de MongoDB ne fait jamais échouer une recherche (un avertissement est écrit dans les logs).
+- Les recherches sont supprimées automatiquement au bout de 30 jours (index d'expiration).
+
+`GET /api/v1/searches` liste les recherches récentes, la plus récente d'abord, avec `page` et `per_page` (20 par défaut, 100 au maximum) :
+
+```bash
+curl 'localhost:8000/api/v1/searches?per_page=10'
+```

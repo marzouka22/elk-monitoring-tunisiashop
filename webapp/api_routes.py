@@ -10,6 +10,7 @@ import logs_search
 import logs_stats
 import openapi_spec
 import search_routes
+import searches_store
 import uploads_store
 from query_params import date_arg, int_arg
 
@@ -103,7 +104,7 @@ def list_files():
 @bp.get("/logs")
 def list_logs():
     """Liste des logs : mêmes paramètres et même réponse que GET /search."""
-    return search_routes.handle_search()
+    return search_routes.handle_search(source="api")
 
 
 @bp.get("/logs/<log_id>")
@@ -159,3 +160,25 @@ def stats():
 def openapi():
     """Spécification OpenAPI de l'application (affichée par Swagger UI sur /api/docs)."""
     return jsonify(openapi_spec.build_spec())
+
+
+@bp.get("/searches")
+def list_searches():
+    """Recherches récentes (la plus récente d'abord), enregistrées automatiquement."""
+    errors = []
+    page = int_arg(request.args, "page", 1, 1, MAX_PAGE, errors)
+    per_page = int_arg(request.args, "per_page", DEFAULT_PER_PAGE, 1, MAX_PER_PAGE, errors)
+    if errors:
+        return jsonify(error="Paramètres invalides", details=errors), 400
+    db = current_app.extensions.get("db")
+    if db is None:
+        return jsonify(error="Base de données indisponible, réessayez dans un instant"), 503
+    try:
+        documents, total = searches_store.list_searches(db, page, per_page)
+    except PyMongoError as exc:
+        logger.error("Lecture de l'historique des recherches impossible (%s)", type(exc).__name__)
+        return jsonify(error="Base de données indisponible, réessayez dans un instant"), 503
+    return jsonify(
+        items=[searches_store.public_view(document) for document in documents],
+        page=page, per_page=per_page, total=total, pages=math.ceil(total / per_page),
+    )

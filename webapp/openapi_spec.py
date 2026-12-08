@@ -115,6 +115,21 @@ def _schemas():
             "duration_ms": {"type": "integer", "description": "Durée mesurée par l'application"},
             "items": {"type": "array", "items": _ref("LogItem")},
         }},
+        "SearchHistoryItem": {"type": "object", "properties": {
+            "searched_at": {"type": "string", "format": "date-time"},
+            "q": {"type": "string", "description": "Texte recherché (vide si la recherche n'utilise que des filtres)"},
+            "filters": {"type": "object", "description": "Filtres utilisés : level, service, from, to, upload_id",
+                        "additionalProperties": True},
+            "sort": {"type": "string"}, "order": {"type": "string"}, "per_page": {"type": "integer"},
+            "results": {"type": "integer", "description": "Nombre de résultats"},
+            "took_ms": {"type": "integer"}, "duration_ms": {"type": "integer"},
+            "source": {"type": "string", "enum": ["search", "api"], "description": "Route utilisée : /search ou /api/v1/logs"},
+        }},
+        "SearchHistoryResponse": {"type": "object", "properties": {
+            "items": {"type": "array", "items": _ref("SearchHistoryItem")},
+            "page": {"type": "integer"}, "per_page": {"type": "integer"}, "total": {"type": "integer"},
+            "pages": {"type": "integer"},
+        }},
         "ImportRecord": {"type": "object", "properties": {
             "upload_id": {"type": "string"}, "filename": {"type": "string"},
             "file_type": {"type": "string", "enum": ["csv", "json", "txt"]},
@@ -227,6 +242,18 @@ def build_spec():
                 ],
                 "responses": {
                     "200": _json(_ref("FilesResponse"), "Liste paginée des imports confirmés"),
+                    "400": _invalid_parameters(),
+                    "503": _error("Base de données indisponible"),
+                },
+            }},
+            "/api/v1/searches": {"get": {
+                "tags": ["Logs"], "summary": "Recherches récentes (enregistrées automatiquement dans MongoDB)",
+                "parameters": [
+                    _param("page", "Numéro de page", {"type": "integer", "minimum": 1, "default": 1}),
+                    _param("per_page", "Recherches par page", {"type": "integer", "minimum": 1, "maximum": 100, "default": 20}),
+                ],
+                "responses": {
+                    "200": _json(_ref("SearchHistoryResponse"), "Recherches, la plus récente d'abord"),
                     "400": _invalid_parameters(),
                     "503": _error("Base de données indisponible"),
                 },

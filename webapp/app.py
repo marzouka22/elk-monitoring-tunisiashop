@@ -6,6 +6,7 @@ from flask_swagger_ui import get_swaggerui_blueprint
 
 import api_routes
 import search_routes
+import searches_store
 import services
 import upload_routes
 import uploads_store
@@ -48,6 +49,7 @@ def create_app(checks=None, startup_check=None, config=None):
         services.log_startup_check(checks, check_timeout)
         if app.extensions.get("db") is not None:
             uploads_store.ensure_indexes_safely(app.extensions["db"])
+            searches_store.ensure_indexes_safely(app.extensions["db"])
 
     app.register_blueprint(upload_routes.bp)
     app.register_blueprint(api_routes.bp)
