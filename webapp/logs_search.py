@@ -3,6 +3,7 @@
 Réutilisable par les autres routes de l'API (ELK-32).
 """
 import math
+import re
 import time
 
 from query_params import date_arg, int_arg, word_list_arg
@@ -146,3 +147,25 @@ def search_logs(es, index, params):
         "duration_ms": duration_ms,
         "items": [public_hit(hit) for hit in response["hits"]["hits"]],
     }
+
+
+LOG_ID = re.compile(r"[A-Za-z0-9_\-]{10,64}")  # identifiants générés par Elasticsearch
+
+
+def get_log(es, index, log_id):
+    """Un log complet par son identifiant, ou None. Lève l'exception d'Elasticsearch s'il est indisponible."""
+    if not LOG_ID.fullmatch(log_id or ""):
+        return None
+    response = es.search(
+        index=index,
+        query={"ids": {"values": [log_id]}},
+        size=1,
+        source_includes=OUTPUT_FIELDS + ["tags"],
+    )
+    hits = response["hits"]["hits"]
+    if not hits:
+        return None
+    item = public_hit(hits[0])
+    item["tags"] = hits[0].get("_source", {}).get("tags", [])
+    item["index"] = hits[0].get("_index")
+    return item

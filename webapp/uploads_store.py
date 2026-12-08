@@ -148,6 +148,30 @@ def list_uploads(db, *, statuses=None, date_from=None, date_to=None, sort="uploa
     return list(cursor), total
 
 
+def imports_summary(db, date_from=None, date_to=None):
+    """Résumé des imports (éventuellement sur une période d'envoi : `date_from` inclusive, `date_to` exclusive)."""
+    match = {}
+    if date_from is not None or date_to is not None:
+        window = {}
+        if date_from is not None:
+            window["$gte"] = date_from
+        if date_to is not None:
+            window["$lt"] = date_to
+        match["uploaded_at"] = window
+    groups = db[COLLECTION].aggregate([
+        {"$match": match},
+        {"$group": {"_id": "$status", "count": {"$sum": 1}, "logs": {"$sum": "$log_count"}, "rejected": {"$sum": "$rejected_count"}}},
+    ])
+    by_status = {status: 0 for status in STATUSES}
+    total = logs = rejected = 0
+    for group in groups:
+        by_status[group["_id"]] = group["count"]
+        total += group["count"]
+        logs += group["logs"]
+        rejected += group["rejected"]
+    return {"total": total, "by_status": by_status, "logs_indexed": logs, "lines_rejected": rejected}
+
+
 def list_active_ids(db, limit):
     """Identifiants des imports non terminés (PENDING ou PROCESSING), les plus récents d'abord."""
     cursor = db[COLLECTION].find(

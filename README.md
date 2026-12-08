@@ -246,3 +246,24 @@ La réponse contient `total`, `page`, `per_page`, `pages`, `sort`, `order`, `too
 - Elasticsearch limite la pagination à 10 000 résultats : au-delà (page 201 avec 50 par page), la réponse est une erreur 400 qui demande d'affiner la recherche.
 - Un paramètre invalide donne une erreur 400 qui liste tous les paramètres fautifs ; si Elasticsearch ne répond pas, la réponse est un 503.
 - Le texte saisi n'est jamais interprété comme du code : une syntaxe de recherche incorrecte ne provoque pas d'erreur.
+
+## API REST et Swagger
+
+Documentation interactive : **http://localhost:8000/api/docs/** (Swagger UI, fichiers embarqués : aucune connexion internet nécessaire). La spécification OpenAPI est sur `/api/v1/openapi.json`. Elle décrit toutes les routes, y compris l'envoi, l'aperçu, la confirmation, l'annulation et le statut d'un import, que l'on peut tester depuis la page (« Try it out »).
+
+| Route | Rôle |
+|---|---|
+| `GET /search` et `GET /api/v1/logs` | Recherche dans les logs (mêmes paramètres et même réponse, voir plus haut) |
+| `GET /api/v1/logs/<id>` | Un log complet (champs, tags, index) ; 404 si l'identifiant est inconnu ou mal formé |
+| `GET /api/v1/files` | Historique des imports (pagination, tri, filtres statut et période) |
+| `GET /api/v1/stats` | Statistiques sur les logs et les imports |
+
+`GET /api/v1/stats` accepte `from` et `to` (période en UTC, appliquée aux logs, aux lignes rejetées et aux imports) et `interval` (`day` par défaut, ou `hour` avec `from` et `to` sur 14 jours au plus) :
+
+```bash
+curl 'localhost:8000/api/v1/stats?from=2026-12-05&to=2026-12-06'
+```
+
+Réponse : `logs` (`total`, `by_level`, `by_service` avec le temps de réponse moyen, `error_rate` entre 0 et 1, `rejected_lines` dans l'index des erreurs, `response_time_ms` avec `avg`, `min`, `max` et `p95`, et `over_time` : le nombre de logs par jour ou par heure), `imports` (`total`, `by_status`, `logs_indexed`, `lines_rejected`), `took_ms` et `duration_ms`. Si MongoDB est indisponible, `imports` vaut `null` et les statistiques des logs sont quand même servies. Les imports non terminés sont recalculés avant le résumé.
+
+Un test vérifie que chaque route de l'application est décrite dans la spécification, et réciproquement.

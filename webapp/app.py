@@ -2,6 +2,7 @@ import logging
 from datetime import datetime, timezone
 
 from flask import Flask, jsonify
+from flask_swagger_ui import get_swaggerui_blueprint
 
 import api_routes
 import search_routes
@@ -51,6 +52,8 @@ def create_app(checks=None, startup_check=None, config=None):
     app.register_blueprint(upload_routes.bp)
     app.register_blueprint(api_routes.bp)
     app.register_blueprint(search_routes.bp)
+    app.register_blueprint(get_swaggerui_blueprint(
+        "/api/docs", "/api/v1/openapi.json", config={"app_name": "TunisiaShop LogOps"}))
 
     @app.get("/health")
     def health():

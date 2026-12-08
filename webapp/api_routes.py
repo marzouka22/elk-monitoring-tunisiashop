@@ -1,4 +1,4 @@
-"""API REST /api/v1. Pour l'instant : l'historique des imports (GET /api/v1/files, ELK-61)."""
+"""API REST /api/v1 : logs, log par identifiant, historique des imports, statistiques et spécification OpenAPI."""
 import logging
 import math
 
@@ -6,6 +6,10 @@ from flask import Blueprint, current_app, jsonify, request
 from pymongo.errors import PyMongoError
 
 import ingestion_status
+import logs_search
+import logs_stats
+import openapi_spec
+import search_routes
 import uploads_store
 from query_params import date_arg, int_arg
 
@@ -94,3 +98,64 @@ def list_files():
     if stale:
         body["counts_stale"] = True  # Elasticsearch injoignable : certains statuts peuvent être en retard
     return jsonify(body)
+
+
+@bp.get("/logs")
+def list_logs():
+    """Liste des logs : mêmes paramètres et même réponse que GET /search."""
+    return search_routes.handle_search()
+
+
+@bp.get("/logs/<log_id>")
+def get_log(log_id):
+    """Un log complet par son identifiant (champ `id` des résultats de recherche)."""
+    es = current_app.extensions.get("clients", {}).get("elasticsearch")
+    if es is None:
+        return jsonify(error="Recherche indisponible : Elasticsearch ne répond pas"), 503
+    try:
+        item = logs_search.get_log(es, current_app.config["ES_LOGS_INDEX"], log_id)
+    except Exception as exc:
+        logger.error("Lecture du log impossible (%s)", type(exc).__name__)
+        return jsonify(error="Recherche indisponible : Elasticsearch ne répond pas"), 503
+    if item is None:
+        return jsonify(error="Log introuvable"), 404
+    return jsonify(item)
+
+
+def _imports_summary(params, es):
+    """Résumé des imports pour /stats ; None si MongoDB est indisponible (les statistiques des logs restent servies)."""
+    db = current_app.extensions.get("db")
+    if db is None:
+        return None
+    try:
+        if es is not None:
+            _refresh_active(db, es)
+        return uploads_store.imports_summary(db, params["date_from"], params["date_to"])
+    except PyMongoError as exc:
+        logger.error("Résumé des imports impossible (%s)", type(exc).__name__)
+        return None
+
+
+@bp.get("/stats")
+def stats():
+    """Statistiques : logs (par niveau, par service, temps de réponse, histogramme) et imports (par statut)."""
+    params, errors = logs_stats.parse_stats_args(request.args)
+    if errors:
+        return jsonify(error="Paramètres invalides", details=errors), 400
+    es = current_app.extensions.get("clients", {}).get("elasticsearch")
+    if es is None:
+        return jsonify(error="Statistiques indisponibles : Elasticsearch ne répond pas"), 503
+    config = current_app.config
+    try:
+        body = logs_stats.read_stats(es, config["ES_LOGS_INDEX"], config["ES_ERRORS_INDEX"], params)
+    except Exception as exc:
+        logger.error("Statistiques impossibles (%s)", type(exc).__name__)
+        return jsonify(error="Statistiques indisponibles : Elasticsearch ne répond pas"), 503
+    body["imports"] = _imports_summary(params, es)
+    return jsonify(body)
+
+
+@bp.get("/openapi.json")
+def openapi():
+    """Spécification OpenAPI de l'application (affichée par Swagger UI sur /api/docs)."""
+    return jsonify(openapi_spec.build_spec())

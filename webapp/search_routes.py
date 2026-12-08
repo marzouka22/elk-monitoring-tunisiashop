@@ -1,4 +1,4 @@
-"""Route de recherche dans les logs : GET /search (ELK-29)."""
+"""Route de recherche dans les logs : GET /search (ELK-29). Le traitement est partagé avec GET /api/v1/logs."""
 import logging
 
 from flask import Blueprint, current_app, jsonify, request
@@ -10,8 +10,7 @@ logger = logging.getLogger("logops.search")
 bp = Blueprint("search", __name__)
 
 
-@bp.get("/search")
-def search():
+def handle_search():
     """Recherche plein texte et filtres (level, service, période), paginée par 50 et triable par colonne."""
     params, errors = logs_search.parse_search_args(request.args)
     if errors:
@@ -25,3 +24,8 @@ def search():
         logger.error("Recherche impossible (%s)", type(exc).__name__)
         return jsonify(error="Recherche indisponible : Elasticsearch ne répond pas"), 503
     return jsonify(result)
+
+
+@bp.get("/search")
+def search():
+    return handle_search()
