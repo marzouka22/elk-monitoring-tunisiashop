@@ -293,3 +293,29 @@ Règles :
 ```bash
 curl 'localhost:8000/api/v1/searches?per_page=10'
 ```
+
+## Cache Redis et limitation de débit
+
+**Cache** : les recherches (`/search`, `/api/v1/logs`) sont mises en cache 60 s dans Redis, et les statistiques (`/api/v1/stats`) 30 s. Deux recherches équivalentes (filtres dans un autre ordre, `ERROR` ou `error`) partagent la même entrée.
+
+| Signal | Contenu |
+|---|---|
+| En-tête `X-Cache` et champ `cache` du JSON | `HIT` (servi par le cache, Elasticsearch n'est pas interrogé), `MISS` (calculé puis mis en cache) ou `BYPASS` (Redis indisponible : calculé sans cache) |
+| `duration_ms` | Très petit sur un `HIT` (lecture du cache) ; `took_ms` reste la durée de la requête Elasticsearch d'origine |
+
+- `Cache-Control: no-cache` force un recalcul, qui remplace l'entrée du cache.
+- Seules les réponses réussies sont mises en cache. Chaque recherche reste enregistrée dans l'historique, même servie par le cache.
+- Au plus 60 s de retard : un import qui vient de se terminer peut mettre ce délai à apparaître dans les recherches mises en cache (30 s pour les statistiques).
+
+**Limitation de débit** : 120 requêtes par minute et par adresse IP (fenêtre fixe d'une minute, compteurs dans Redis) sur `/search` et `/api/v1/*` (sauf `/api/v1/openapi.json`). Chaque réponse porte `X-RateLimit-Limit`, `X-RateLimit-Remaining` et `X-RateLimit-Reset` (secondes avant la minute suivante). Au-delà, la réponse est un **429** avec `Retry-After` :
+
+```json
+{"error": "Trop de requêtes : limite de 120 par minute atteinte", "retry_after_s": 37}
+```
+
+- Ne sont pas limités : `/health`, la documentation Swagger et les routes d'import (`/upload...`), car l'interface interroge le statut d'un import toutes les 2 secondes.
+- Derrière Docker, les requêtes venant de la machine hôte partagent la même adresse (celle de la passerelle Docker) et donc le même compteur.
+
+**Si Redis est indisponible**, l'API continue : plus de cache (`X-Cache: BYPASS`) et plus de limite. Redis est alors ignoré pendant 10 secondes (disjoncteur) avant d'être réessayé.
+
+Réglages par variables d'environnement : `CACHE_SEARCH_TTL` (60), `CACHE_STATS_TTL` (30), `RATE_LIMIT_PER_MINUTE` (120, `0` pour désactiver), `REDIS_COOLDOWN_S` (10).

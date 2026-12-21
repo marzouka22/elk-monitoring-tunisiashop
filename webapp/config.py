@@ -18,3 +18,7 @@ class Config:
     ES_LOGS_INDEX = os.getenv("ES_LOGS_INDEX", "logs-ecommerce-2*")
     ES_ERRORS_INDEX = os.getenv("ES_ERRORS_INDEX", "logs-ecommerce-errors-*")
     STALL_SECONDS = float(os.getenv("STALL_SECONDS", "30"))
+    CACHE_SEARCH_TTL = int(os.getenv("CACHE_SEARCH_TTL", "60"))
+    CACHE_STATS_TTL = int(os.getenv("CACHE_STATS_TTL", "30"))
+    RATE_LIMIT_PER_MINUTE = int(os.getenv("RATE_LIMIT_PER_MINUTE", "120"))  # 0 : pas de limite
+    REDIS_COOLDOWN_S = float(os.getenv("REDIS_COOLDOWN_S", "10"))

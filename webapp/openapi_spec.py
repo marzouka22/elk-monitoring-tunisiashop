@@ -202,7 +202,7 @@ def _schemas():
     }
 
 
-def build_spec():
+def _base_spec():
     return {
         "openapi": "3.0.3",
         "info": {
@@ -320,3 +320,43 @@ def build_spec():
         },
         "components": {"schemas": _schemas()},
     }
+
+
+def _is_limited(path):
+    """Mêmes routes que la limitation de débit de l'application (rate_limit.py)."""
+    return path == "/search" or (path.startswith("/api/v1/") and path != "/api/v1/openapi.json")
+
+
+def build_spec():
+    spec = _base_spec()
+    schemas = spec["components"]["schemas"]
+    schemas["TooManyRequests"] = {"type": "object", "properties": {
+        "error": {"type": "string", "example": "Trop de requêtes : limite de 120 par minute atteinte"},
+        "retry_after_s": {"type": "integer", "description": "Secondes à attendre avant de réessayer"},
+    }}
+    cache_property = {"type": "string", "enum": ["HIT", "MISS", "BYPASS"],
+                      "description": "HIT : servi par le cache Redis ; MISS : calculé puis mis en cache ; "
+                                     "BYPASS : Redis indisponible, calculé sans cache"}
+    for name in ("SearchResponse", "StatsResponse"):
+        schemas[name]["properties"]["cache"] = cache_property
+    rate_headers = {
+        "X-RateLimit-Limit": {"description": "Requêtes autorisées par minute et par adresse IP", "schema": {"type": "integer"}},
+        "X-RateLimit-Remaining": {"description": "Requêtes restantes dans la minute en cours", "schema": {"type": "integer"}},
+        "X-RateLimit-Reset": {"description": "Secondes avant le début de la minute suivante", "schema": {"type": "integer"}},
+    }
+    cache_header = {"X-Cache": {"description": "HIT, MISS ou BYPASS (voir le champ cache)", "schema": {"type": "string", "enum": ["HIT", "MISS", "BYPASS"]}}}
+    for path, item in spec["paths"].items():
+        if not _is_limited(path):
+            continue
+        for operation in item.values():
+            responses = operation["responses"]
+            responses["429"] = {
+                "description": "Trop de requêtes : limite par minute et par adresse IP atteinte",
+                "headers": {"Retry-After": {"description": "Secondes à attendre", "schema": {"type": "integer"}}},
+                "content": {"application/json": {"schema": _ref("TooManyRequests")}},
+            }
+            if "200" in responses:
+                responses["200"].setdefault("headers", {}).update(rate_headers)
+                if path in ("/search", "/api/v1/logs", "/api/v1/stats"):
+                    responses["200"]["headers"].update(cache_header)
+    return spec

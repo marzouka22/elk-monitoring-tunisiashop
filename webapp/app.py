@@ -5,6 +5,8 @@ from flask import Flask, jsonify
 from flask_swagger_ui import get_swaggerui_blueprint
 
 import api_routes
+import rate_limit
+import redis_guard
 import search_routes
 import searches_store
 import services
@@ -39,6 +41,7 @@ def create_app(checks=None, startup_check=None, config=None):
         clients = services.create_clients(app.config)
         app.extensions["clients"] = clients
         app.extensions["db"] = clients["mongodb"].get_default_database()
+        app.extensions["redis_guard"] = redis_guard.RedisGuard(clients["redis"], cooldown=app.config["REDIS_COOLDOWN_S"])
         checks = services.build_checks(clients)
     app.extensions["health_checks"] = checks
     check_timeout = app.config["SERVICE_TIMEOUT_S"] + 0.5
@@ -56,6 +59,7 @@ def create_app(checks=None, startup_check=None, config=None):
     app.register_blueprint(search_routes.bp)
     app.register_blueprint(get_swaggerui_blueprint(
         "/api/docs", "/api/v1/openapi.json", config={"app_name": "TunisiaShop LogOps"}))
+    rate_limit.init_app(app)
 
     @app.get("/health")
     def health():

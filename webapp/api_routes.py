@@ -1,6 +1,7 @@
 """API REST /api/v1 : logs, log par identifiant, historique des imports, statistiques et spécification OpenAPI."""
 import logging
 import math
+import time
 
 from flask import Blueprint, current_app, jsonify, request
 from pymongo.errors import PyMongoError
@@ -9,6 +10,7 @@ import ingestion_status
 import logs_search
 import logs_stats
 import openapi_spec
+import response_cache
 import search_routes
 import searches_store
 import uploads_store
@@ -139,7 +141,10 @@ def _imports_summary(params, es):
 
 @bp.get("/stats")
 def stats():
-    """Statistiques : logs (par niveau, par service, temps de réponse, histogramme) et imports (par statut)."""
+    """Statistiques : logs (par niveau, par service, temps de réponse, histogramme) et imports (par statut).
+
+    Mises en cache 30 s dans Redis (en-tête X-Cache).
+    """
     params, errors = logs_stats.parse_stats_args(request.args)
     if errors:
         return jsonify(error="Paramètres invalides", details=errors), 400
@@ -147,13 +152,27 @@ def stats():
     if es is None:
         return jsonify(error="Statistiques indisponibles : Elasticsearch ne répond pas"), 503
     config = current_app.config
-    try:
+
+    def compute():
         body = logs_stats.read_stats(es, config["ES_LOGS_INDEX"], config["ES_ERRORS_INDEX"], params)
+        body["imports"] = _imports_summary(params, es)
+        return body
+
+    started = time.perf_counter()
+    try:
+        body, cache_status = response_cache.fetch_or_compute(
+            current_app.extensions.get("redis_guard"), response_cache.stats_key(params), config["CACHE_STATS_TTL"],
+            compute, force_refresh=response_cache.wants_fresh(request),
+        )
     except Exception as exc:
         logger.error("Statistiques impossibles (%s)", type(exc).__name__)
         return jsonify(error="Statistiques indisponibles : Elasticsearch ne répond pas"), 503
-    body["imports"] = _imports_summary(params, es)
-    return jsonify(body)
+    if cache_status == "HIT":
+        body["duration_ms"] = round((time.perf_counter() - started) * 1000)
+    body["cache"] = cache_status
+    response = jsonify(body)
+    response.headers["X-Cache"] = cache_status
+    return response
 
 
 @bp.get("/openapi.json")
